@@ -102,6 +102,12 @@ Run the server:
 uvicorn local_phase2.local_npc_server:app --host 0.0.0.0 --port 8000
 ```
 
+Open the connected retro UI:
+
+```text
+http://127.0.0.1:8000/
+```
+
 Expose it for Twilio during a demo:
 
 ```bash

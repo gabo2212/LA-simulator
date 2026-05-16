@@ -3,10 +3,11 @@ import os
 import urllib.parse
 import urllib.request
 from base64 import b64encode
+from pathlib import Path
 from xml.sax.saxutils import escape
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 try:
@@ -19,10 +20,12 @@ except ImportError:
 try:
     from . import grok_client, safety, supertonic_tts
     from .call_state import CallState
+    from aws import lambda_function
 except ImportError:
     import grok_client
     import safety
     import supertonic_tts
+    from aws import lambda_function
     from call_state import CallState
 
 
@@ -45,7 +48,18 @@ FALLBACK_SAY = "The pigeon council is unavailable. Please try again after emotio
 
 app = FastAPI(title="Downtown NPC Phase 2 Server")
 app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/docs", StaticFiles(directory="docs"), name="docs")
 STATE = CallState()
+
+
+@app.get("/")
+def ui_home():
+    return FileResponse("static/index.html")
+
+
+@app.get("/favicon.ico")
+def favicon():
+    return Response(status_code=204)
 
 
 @app.get("/health")
@@ -57,6 +71,79 @@ def health():
         "hangup_followup_enabled": ENABLE_HANGUP_FOLLOWUP,
         "twilio_configured": twilio_is_configured(),
         "supertonic_available": supertonic_tts.has_supertonic_available(),
+        "csv_key": os.environ.get("CSV_KEY", "downtown_npc_dialogue.csv"),
+        "public_base_url_configured": bool(PUBLIC_BASE_URL),
+    }
+
+
+@app.get("/api/csv")
+def csv_info():
+    rows = lambda_function.load_rows()
+    return {
+        "ok": True,
+        "row_count": len(rows),
+        "columns": list(rows[0].keys()) if rows else [],
+        "sample_rows": rows[:8],
+    }
+
+
+@app.post("/api/phase1/chat")
+async def phase1_chat(request: Request):
+    payload = await request.json()
+    user_text = str(payload.get("message", ""))
+    event = {
+        "inputTranscript": user_text,
+        "sessionState": {
+            "intent": {
+                "name": "DialogueTopicIntent",
+                "slots": {
+                    "motCle": {
+                        "value": {
+                            "interpretedValue": user_text,
+                            "originalValue": user_text,
+                        }
+                    }
+                },
+            }
+        },
+    }
+    response = lambda_function.lambda_handler(event, None)
+    message = response["messages"][0]["content"]
+    return {
+        "ok": True,
+        "input": user_text,
+        "response": message,
+        "source": "aws/lambda_function.py + downtown_npc_dialogue.csv",
+        "lex_response": response,
+    }
+
+
+@app.post("/api/phase2/sms-line")
+async def phase2_sms_line(request: Request):
+    payload = await request.json()
+    user_text = str(payload.get("message", "start crashout"))
+    message = grok_client.generate_sms_line(user_text)
+    return {
+        "ok": True,
+        "input": user_text,
+        "message": message,
+        "source": "Grok API" if grok_client.XAI_API_KEY else "safe fallback pool",
+    }
+
+
+@app.post("/api/phase2/call-line")
+async def phase2_call_line(request: Request):
+    payload = await request.json()
+    user_text = str(payload.get("message", "make an outbound crashout call"))
+    message = grok_client.generate_call_line(user_text)
+    tts_result = supertonic_tts.synthesize_to_wav(message, AUDIO_OUTPUT_PATH)
+    audio_url = "/static/audio/latest_npc_line.wav" if Path(AUDIO_OUTPUT_PATH).exists() else ""
+    return {
+        "ok": True,
+        "input": user_text,
+        "message": message,
+        "tts": tts_result,
+        "audio_url": audio_url,
     }
 
 

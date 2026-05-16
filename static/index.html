@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Downtown NPC Dialogue Simulator</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/static/styles.css">
+  </head>
+  <body>
+    <main class="page-shell">
+      <section class="top-marquee" aria-label="Status ticker">
+        <div class="marquee-track">
+          <span>*** DOWNTOWN NPC ONLINE ***</span>
+          <span>CSV RESPONSES VERIFIED</span>
+          <span>NO REAL MONEY REQUESTS</span>
+          <span>GROK MODE OPTIONAL</span>
+          <span>TWILIO OUTBOUND IS SAFETY LOCKED</span>
+          <span>*** DOWNTOWN NPC ONLINE ***</span>
+          <span>CSV RESPONSES VERIFIED</span>
+          <span>NO REAL MONEY REQUESTS</span>
+          <span>GROK MODE OPTIONAL</span>
+          <span>TWILIO OUTBOUND IS SAFETY LOCKED</span>
+        </div>
+      </section>
+
+      <section class="hero">
+        <div class="window">
+          <div class="titlebar">
+            <span>DowntownNPCBot.exe</span>
+            <span class="window-buttons" aria-hidden="true"><span class="window-button"></span><span class="window-button"></span><span class="window-button"></span></span>
+          </div>
+          <div class="window-body hero-copy">
+            <h1>Downtown NPC</h1>
+            <p class="subtitle">Lex/Lambda/CSV lab tester + optional AI-generated outbound NPC console.</p>
+            <p>This UI is connected to the local FastAPI backend. Phase 1 calls the same Lambda-style CSV lookup used for the AWS lab. Phase 2 calls Grok/Supertonic/Twilio routes with outbound locked unless enabled in env.</p>
+            <div class="badge-row">
+              <span class="badge badge-hot">NEW!</span>
+              <span class="badge">Windows 95 Certified-ish</span>
+              <span class="badge">Pigeon Tax Safe Mode</span>
+            </div>
+          </div>
+        </div>
+
+        <aside class="window npc-card">
+          <div class="titlebar"><span>npc_avatar.bmp</span></div>
+          <div class="window-body">
+            <img src="/static/assets/downtown_npc_pixel.svg" alt="Pixel art Downtown NPC holding a pigeon tax sign">
+          </div>
+        </aside>
+      </section>
+
+      <hr class="groove">
+
+      <section class="status-grid" aria-label="Backend status">
+        <div class="counter" id="health-counter">SERVER: CHECKING...</div>
+        <div class="counter" id="csv-counter">CSV ROWS: ????</div>
+        <div class="counter" id="twilio-counter">TWILIO: ????</div>
+        <div class="counter" id="tts-counter">TTS: ????</div>
+      </section>
+
+      <hr class="groove">
+
+      <section class="app-grid">
+        <div class="window">
+          <div class="titlebar"><span>Phase 1 Required Lab - CSV Chatbot</span></div>
+          <div class="window-body">
+            <label class="label" for="phase1-input">Text a keyword like hello, rent, pigeon, bus, or random unknown thing</label>
+            <input class="input" id="phase1-input" value="pigeon">
+            <div class="button-row">
+              <button class="btn btn-primary" id="phase1-send">Ask CSV Bot</button>
+              <button class="btn" data-fill="hello">hello</button>
+              <button class="btn" data-fill="rent">rent</button>
+              <button class="btn" data-fill="random unknown thing">unknown</button>
+            </div>
+            <div class="output" id="phase1-output">Waiting for CSV-backed response...</div>
+          </div>
+        </div>
+
+        <div class="window">
+          <div class="titlebar"><span>CSV Proof Table</span></div>
+          <div class="window-body">
+            <div class="rows" id="csv-rows">
+              <div class="row"><div class="cell">...</div><div class="cell">Loading CSV rows...</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <hr class="groove">
+
+      <section class="app-grid">
+        <div class="window">
+          <div class="titlebar"><span>Phase 2 Optional - Grok SMS Generator</span></div>
+          <div class="window-body">
+            <label class="label" for="grok-input">Trigger text for Grok comedy line</label>
+            <textarea class="textarea" id="grok-input">start crashout, but keep it fake and harmless</textarea>
+            <div class="button-row">
+              <button class="btn btn-success" id="grok-send">Generate SMS Line</button>
+              <button class="btn btn-danger" id="send-outbound">Send Real Twilio SMS</button>
+            </div>
+            <div class="output" id="grok-output">Grok output appears here. Without XAI_API_KEY, backend uses a safe fallback pool.</div>
+          </div>
+        </div>
+
+        <div class="window">
+          <div class="titlebar"><span>Voice / Supertonic / Call</span></div>
+          <div class="window-body">
+            <label class="label" for="voice-input">Voice line prompt</label>
+            <input class="input" id="voice-input" value="call about pigeon tax">
+            <div class="button-row">
+              <button class="btn btn-success" id="voice-generate">Generate WAV</button>
+              <button class="btn btn-danger" id="call-outbound">Start Real Twilio Call</button>
+            </div>
+            <audio id="voice-audio" controls></audio>
+            <div class="output" id="voice-output">Voice route output appears here.</div>
+          </div>
+        </div>
+      </section>
+
+      <hr class="groove">
+
+      <section class="window">
+        <div class="titlebar"><span>Hang-Up Follow-Up Simulator</span></div>
+        <div class="window-body">
+          <div class="table-grid">
+            <div>
+              <label class="label" for="call-sid">Call SID</label>
+              <input class="input" id="call-sid" value="CA_UI_TEST">
+            </div>
+            <div>
+              <label class="label" for="call-duration">Call Duration Seconds</label>
+              <input class="input" id="call-duration" type="number" value="3">
+            </div>
+            <div>
+              <label class="label" for="call-status">Call Status</label>
+              <input class="input" id="call-status" value="completed">
+            </div>
+          </div>
+          <div class="button-row">
+            <button class="btn btn-primary" id="simulate-hangup">POST /call-status</button>
+          </div>
+          <div class="output" id="hangup-output">This calls the real backend status route. It will not send SMS unless outbound + Twilio are configured.</div>
+        </div>
+      </section>
+
+      <hr class="groove">
+
+      <section class="construction">
+        <div class="construction-inner">
+          UNDER CONSTRUCTION: Required school demo still happens in AWS/Twilio. This local UI helps test code paths and optional Phase 2 routes before screenshots.
+        </div>
+      </section>
+
+      <hr class="groove">
+
+      <section class="window">
+        <div class="titlebar"><span>Decorative Color Calibration Utility</span></div>
+        <div class="window-body">
+          <div class="color-squares" aria-hidden="true">
+            <span class="square" style="background:#ff0000"></span>
+            <span class="square" style="background:#00ff00"></span>
+            <span class="square" style="background:#0000ff"></span>
+            <span class="square" style="background:#ffff00"></span>
+            <span class="square" style="background:#ff00ff"></span>
+            <span class="square" style="background:#00ffff"></span>
+          </div>
+          <p class="tiny">Visitors: 0001997 | Since: Netscape Era | <a href="/docs/README.md">Docs are local files in /docs</a></p>
+        </div>
+      </section>
+    </main>
+    <script src="/static/app.js"></script>
+  </body>
+</html>
