@@ -15,3 +15,18 @@ Twilio SMS/call -> local FastAPI server -> Grok API -> Supertonic local TTS -> T
 ```
 
 Start with [docs/README.md](docs/README.md). Keep secrets out of git: do not commit API keys, Twilio tokens, phone numbers, or AWS credentials.
+
+## Local Stack Controls
+
+```bash
+scripts/stack.sh start
+scripts/stack.sh status
+scripts/stack.sh logs
+scripts/stack.sh stop
+```
+
+The UI runs at:
+
+```text
+http://127.0.0.1:8000/
+```

@@ -102,6 +102,14 @@ Run the server:
 uvicorn local_phase2.local_npc_server:app --host 0.0.0.0 --port 8000
 ```
 
+Or use the repo helper:
+
+```bash
+scripts/stack.sh start
+scripts/stack.sh status
+scripts/stack.sh stop
+```
+
 Open the connected retro UI:
 
 ```text

@@ -11,3 +11,4 @@ venv/
 static/audio/*.wav
 !static/audio/.gitkeep
 *.log
+var/
