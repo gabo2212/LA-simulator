@@ -1,0 +1,14 @@
+Generate a fictional CSV file for a school proof-of-concept chatbot.
+
+The official project name is Downtown NPC Dialogue Simulator.
+
+The chatbot should answer simple user keywords with absurd fictional downtown NPC comedy dialogue. The tone can be chaotic and strange, but it must be harmless. Do not insult homeless people directly. Do not ask for real money. Any requests must be fake/game-style, such as spare coins, pigeon tax, bus fare DLC, cardboard rent, or emotional rent.
+
+The CSV must contain at least 20 rows and should be named downtown_npc_dialogue.csv.
+
+Required columns:
+id,categorie,question,mot_cle,reponse
+
+The data must be fictitious, clear, short, easy to search, and usable in Amazon Lex with AWS Lambda. Include rows for hello, rent, pigeon, bus, wifi, money, food, weather, downtown, start crashout, pigeon tax, cardboard rent, and default.
+
+Return only the CSV content, with no extra explanation.

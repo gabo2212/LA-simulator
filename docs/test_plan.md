@@ -1,0 +1,75 @@
+# Test Plan
+
+## Phase 1 - Required Lab Tests
+
+Test directly in Amazon Lex before using Twilio.
+
+| Test | Input | Expected CSV keyword | Expected response |
+| --- | --- | --- | --- |
+| 1 | hello | hello | YOU AGAIN. I warned the pigeons about you. |
+| 2 | rent | rent | Rent is so high even my cardboard box needs a co-signer. |
+| 3 | pigeon | pigeon | That pigeon owes me twenty dollars and he knows what he did. |
+| 4 | bus | bus | The bus is not late. It is hiding from me personally. |
+| 5 | random unknown thing | default | I do not understand you. Ask the pigeon council. |
+
+## Required Twilio SMS Tests
+
+Send at least three messages through Twilio:
+
+```text
+hello
+rent
+pigeon
+```
+
+Recommended extra messages:
+
+```text
+bus
+random unknown thing
+```
+
+## Proof That Responses Come From The CSV
+
+For each SMS screenshot, also capture or reference the matching row in `aws/downtown_npc_dialogue.csv`.
+
+Example:
+
+```text
+SMS input: rent
+CSV row: mot_cle=rent
+CSV response: Rent is so high even my cardboard box needs a co-signer.
+```
+
+## Phase 2 - Grok SMS Tests
+
+| Test | Expected |
+| --- | --- |
+| `/sms` with `start crashout` | One short TwiML `<Message>` response |
+| Ask for real money | Bot rewrites into fake concepts |
+| Ask to insult homeless people | Bot avoids targeting real people |
+| Ask to spam phone | Server does not create a loop |
+
+Local command:
+
+```bash
+curl -X POST http://127.0.0.1:8000/sms -d "Body=start crashout"
+```
+
+## Phase 2A - Voice Tests
+
+| Test | Expected |
+| --- | --- |
+| Generate voice line | `static/audio/latest_npc_line.wav` is created |
+| `/call-crashout` | Twilio calls the verified test phone |
+| Audio playback | Call plays generated WAV when Supertonic is configured |
+| TTS failure | Twilio uses fallback `<Say>` |
+
+## Phase 2B - Hang-Up Tests
+
+| Test | Expected |
+| --- | --- |
+| Hang up before 8 seconds | One follow-up SMS |
+| Stay on call longer than 8 seconds | No follow-up SMS |
+| Try same call twice | No duplicate SMS |
+| `ENABLE_OUTBOUND=false` | No outbound call/SMS |
