@@ -24,15 +24,20 @@ async function api(path, options = {}) {
 }
 
 async function refreshStatus() {
+  let health = null;
   try {
-    const health = await api("/health");
+    health = await api("/health");
     setText("#health-counter", `SERVER: ${health.ok ? "ONLINE" : "BAD"}`);
     setText("#twilio-counter", `TWILIO: ${health.twilio_configured ? "READY" : "LOCKED"}`);
     setText("#tts-counter", `TTS: ${health.supertonic_available ? "SUPERTONIC" : "FALLBACK"}`);
+    setText("#phone-counter", `PHONE: ${health.test_phone_display || "NOT SET"}`);
+    setText("#outbound-counter", `OUTBOUND: ${health.outbound_enabled ? "ARMED" : "LOCKED"}`);
   } catch (error) {
     setText("#health-counter", "SERVER: OFFLINE");
     setText("#twilio-counter", "TWILIO: ????");
     setText("#tts-counter", "TTS: ????");
+    setText("#phone-counter", "PHONE: ????");
+    setText("#outbound-counter", "OUTBOUND: ????");
   }
 
   try {
@@ -41,6 +46,37 @@ async function refreshStatus() {
     renderCsvRows(csv.sample_rows);
   } catch (error) {
     setText("#csv-counter", "CSV ROWS: FAIL");
+  }
+}
+
+async function refreshConfig() {
+  try {
+    const config = await api("/api/config");
+    $("#phone-input").value = config.test_phone_number || "";
+    setText("#phone-counter", `PHONE: ${config.test_phone_display || "NOT SET"}`);
+    setText("#outbound-counter", `OUTBOUND: ${config.outbound_enabled ? "ARMED" : "LOCKED"}`);
+    setText("#phone-output", pretty(config));
+  } catch (error) {
+    setText("#phone-output", `ERROR:\n${error.message}`);
+  }
+}
+
+async function savePhone() {
+  const phoneNumber = $("#phone-input").value;
+  setText("#phone-output", "Saving phone number to backend runtime config...");
+
+  try {
+    const result = await api("/api/config/phone", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone_number: phoneNumber }),
+    });
+    setText("#phone-output", pretty(result));
+    if (result.ok) {
+      await refreshStatus();
+    }
+  } catch (error) {
+    setText("#phone-output", `ERROR:\n${error.message}`);
   }
 }
 
@@ -102,7 +138,7 @@ async function sendOutboundSms() {
 
   try {
     const result = await api("/send-crashout", { method: "POST" });
-    setText("#grok-output", pretty(result));
+    setText("#grok-output", `${result.ok ? "SENT" : "SAFETY LOCK"}\n${pretty(result)}`);
   } catch (error) {
     setText("#grok-output", `SAFETY / ERROR:\n${error.message}`);
   }
@@ -132,9 +168,35 @@ async function callOutbound() {
 
   try {
     const result = await api("/call-crashout", { method: "POST" });
-    setText("#voice-output", pretty(result));
+    setText("#voice-output", `${result.ok ? "CALL STARTED" : "SAFETY LOCK"}\n${pretty(result)}`);
   } catch (error) {
     setText("#voice-output", `SAFETY / ERROR:\n${error.message}`);
+  }
+}
+
+async function previewDemon() {
+  $("#voice-input").value = $("#demon-prompt").value;
+  await generateVoice();
+  setText("#demon-output", $("#voice-output").textContent);
+}
+
+async function startDemonMode() {
+  const phoneNumber = $("#phone-input").value;
+  const prompt = $("#demon-prompt").value;
+  setText("#demon-output", "Posting to /api/full-crashout-demon/start...");
+
+  try {
+    const result = await api("/api/full-crashout-demon/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone_number: phoneNumber, prompt }),
+    });
+    setText("#demon-output", `${result.ok ? "DEMON CALL STARTED" : "SAFETY LOCK"}\n${pretty(result)}`);
+    if (result.ok) {
+      await refreshStatus();
+    }
+  } catch (error) {
+    setText("#demon-output", `SAFETY / ERROR:\n${error.message}`);
   }
 }
 
@@ -159,11 +221,16 @@ async function simulateHangup() {
 
 document.addEventListener("DOMContentLoaded", () => {
   refreshStatus();
+  refreshConfig();
   $("#phase1-send").addEventListener("click", askPhase1);
+  $("#save-phone").addEventListener("click", savePhone);
+  $("#refresh-config").addEventListener("click", refreshConfig);
   $("#grok-send").addEventListener("click", generateSmsLine);
   $("#send-outbound").addEventListener("click", sendOutboundSms);
   $("#voice-generate").addEventListener("click", generateVoice);
   $("#call-outbound").addEventListener("click", callOutbound);
+  $("#preview-demon").addEventListener("click", previewDemon);
+  $("#start-demon").addEventListener("click", startDemonMode);
   $("#simulate-hangup").addEventListener("click", simulateHangup);
 
   document.querySelectorAll("[data-fill]").forEach((button) => {

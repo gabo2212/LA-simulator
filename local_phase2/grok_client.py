@@ -51,6 +51,15 @@ def generate_call_line(user_text="call crashout"):
     )
 
 
+def generate_demon_call_line(user_text="full crashout demon mode"):
+    return _generate(
+        system_prompt=safety.DEMON_CALL_PROMPT,
+        user_text=safety.rewrite_trigger_for_safety(user_text),
+        fallback_pool=safety.FALLBACK_DEMON_CALL_LINES,
+        allow_voice_tags=True,
+    )
+
+
 def generate_followup_line(call_context="user hung up early"):
     return _generate(
         system_prompt=safety.FOLLOWUP_PROMPT,

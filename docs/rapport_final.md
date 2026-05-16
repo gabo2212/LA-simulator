@@ -112,7 +112,7 @@ Le systeme utilise des donnees fictives et ne doit pas etre utilise pour collect
 
 Une amelioration optionnelle du projet est l'ajout d'un mode `Downtown NPC` generatif. Contrairement au fonctionnement principal, qui reste base sur Amazon Lex, AWS Lambda et un fichier CSV, cette extension utilise l'API Grok de xAI seulement pour generer des dialogues humoristiques dynamiques.
 
-Pour la partie vocale, le projet utilise Supertonic localement afin de convertir les reponses generees en fichiers audio WAV. Ces fichiers peuvent ensuite etre joues dans un appel de test Twilio. Une extension supplementaire permet de recevoir un callback de statut lorsque l'appel se termine. Si l'appel se termine tres rapidement, le systeme peut envoyer un seul SMS humoristique de suivi. Cette fonctionnalite est limitee a un numero de test verifie et ne sert pas a envoyer des messages repetes.
+Pour la partie vocale, le projet utilise Supertonic localement afin de convertir les reponses generees en fichiers audio WAV. Ces fichiers peuvent ensuite etre joues dans un appel de test Twilio. Une extension supplementaire permet de recevoir un callback de statut lorsque l'appel se termine. Si l'appel se termine tres rapidement, le systeme peut envoyer un petit nombre limite de SMS humoristiques de suivi. Cette fonctionnalite est limitee a un numero de test verifie, possede une limite stricte, et ne cree pas de boucle d'envoi.
 
 ## 12. Conclusion
 

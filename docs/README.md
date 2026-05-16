@@ -22,7 +22,7 @@ Twilio SMS/call
 -> Grok API
 -> Supertonic local TTS
 -> Twilio SMS/call response
--> optional one-time hang-up follow-up SMS
+-> optional capped hang-up follow-up SMS burst
 ```
 
 This phase is only for the improvements/bonus section. It must not replace the CSV/Lex/Lambda lab.
@@ -114,6 +114,17 @@ Open the connected retro UI:
 
 ```text
 http://127.0.0.1:8000/
+```
+
+The UI includes:
+
+```text
+Phase 1 CSV chatbot tester
+Outbound phone number control panel
+Grok SMS generator
+Supertonic voice tester
+FULL CRASHOUT DEMON MODE
+Hang-up follow-up simulator
 ```
 
 Expose it for Twilio during a demo:

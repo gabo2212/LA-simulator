@@ -39,6 +39,20 @@ Rules:
 - Make it sound offended, absurd, and funny.
 - Return only the SMS line."""
 
+DEMON_CALL_PROMPT = """You are writing one spoken line for FULL CRASHOUT DEMON MODE.
+
+Generate one short fictional Downtown NPC call line under 25 words.
+The character asks for fake spare change using imaginary concepts only.
+You may include at most one supported expression tag like <laugh>, <breath>, or <sigh>.
+
+Rules:
+- Do not ask for real money.
+- Do not mention real payment apps.
+- Do not target real homeless people.
+- Use fake concepts only: imaginary coins, pigeon tax, bus fare DLC, emotional rent, cursed metro tokens.
+- Make it chaotic, offended, and harmless nonsense.
+- Return only the spoken line."""
+
 FALLBACK_SMS_LINES = [
     "BROTHER. The pigeon council froze my assets. I need two imaginary coins and a formal apology.",
     "My cardboard landlord raised rent again. The box has marble countertops now.",
@@ -55,6 +69,12 @@ FALLBACK_FOLLOWUP_LINES = [
     "BROTHER. You hung up before I could explain the pigeon tax situation.",
     "I felt that hang-up spiritually. One imaginary coin has been deducted.",
     "That hang-up cost me three cursed metro tokens.",
+]
+
+FALLBACK_DEMON_CALL_LINES = [
+    "<sigh> Brother, I require imaginary spare change. The pigeon council repossessed my bus fare DLC.",
+    "This is the Downtown NPC. Your emotional rent audit has begun. Please remain spiritually confused.",
+    "<laugh> Spare three imaginary coins. My cardboard landlord discovered premium nonsense utilities.",
 ]
 
 PAYMENT_WORDS = {

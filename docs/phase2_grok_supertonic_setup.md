@@ -11,7 +11,9 @@ This optional phase is named **AI-Generated Outbound NPC Mode** in school-facing
 | `/call` | POST | Returns TwiML for an incoming/active call |
 | `/send-crashout` | POST | Sends one outbound SMS to the verified test phone |
 | `/call-crashout` | POST | Starts one outbound call to the verified test phone |
-| `/call-status` | POST | Receives Twilio status callback and may send one follow-up SMS |
+| `/api/config/phone` | POST | Sets the verified test phone number for the current server run |
+| `/api/full-crashout-demon/start` | POST | Starts the capped FULL CRASHOUT DEMON MODE call flow |
+| `/call-status` | POST | Receives Twilio status callback and may send a capped follow-up SMS burst |
 | `/static/audio/latest_npc_line.wav` | GET | Serves generated Supertonic WAV audio |
 
 ## Environment
@@ -64,7 +66,7 @@ static/audio/latest_npc_line.wav
 
 ## Hang-Up Follow-Up
 
-Twilio sends `/call-status` after the outbound call completes. The server sends one follow-up SMS only when all conditions are true:
+Twilio sends `/call-status` after the outbound call completes. The standard mode sends one follow-up SMS, while FULL CRASHOUT DEMON MODE can send a capped burst. Follow-up only happens when all conditions are true:
 
 ```text
 CallStatus == completed
@@ -81,6 +83,40 @@ ENABLE_HANGUP_FOLLOWUP=true
 HANGUP_THRESHOLD_SECONDS=8
 MAX_FOLLOWUP_SMS_PER_CALL=1
 FOLLOWUP_COOLDOWN_SECONDS=300
+DEMON_FOLLOWUP_SMS_COUNT=3
+```
+
+`DEMON_FOLLOWUP_SMS_COUNT` is capped at 3 by the server. It is not an infinite loop.
+
+## Phone Number Box
+
+The retro UI at `http://127.0.0.1:8000/` includes an **Outbound Phone Number Control Panel**. Enter your own verified Twilio test phone in E.164 format, for example:
+
+```text
++15551234567
+```
+
+Use the real format with one leading plus sign, for example `+1` followed by the phone number digits. The phone number is stored only in memory for the current server run. It is not written into git.
+
+## FULL CRASHOUT DEMON MODE
+
+The UI includes a section named **FULL CRASHOUT DEMON MODE**. When outbound is enabled and Twilio is configured, this route:
+
+1. Saves the verified test phone number for the current run.
+2. Generates one fake-comedy call line with Grok.
+3. Generates a local WAV through Supertonic or the fallback WAV writer.
+4. Places one Twilio call to the verified test phone.
+5. Marks the call as `demon` mode.
+6. If `/call-status` reports a completed call shorter than the threshold, schedules a capped fake-comedy SMS burst.
+
+Safety rules:
+
+```text
+ENABLE_OUTBOUND must be true.
+Only the configured verified test phone is used.
+The SMS burst is capped at 3.
+Each call can trigger follow-up only once.
+The server never loops or schedules repeated calls.
 ```
 
 ## Test Commands
@@ -122,4 +158,12 @@ curl -X POST http://127.0.0.1:8000/call-status \
   -d "CallSid=CA_TEST" \
   -d "CallStatus=completed" \
   -d "CallDuration=3"
+```
+
+Start demon mode from the API:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/full-crashout-demon/start \
+  -H "Content-Type: application/json" \
+  -d '{"phone_number":"+15551234567","prompt":"ask for fake spare change and say nonsense"}'
 ```

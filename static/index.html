@@ -61,6 +61,33 @@
 
       <hr class="groove">
 
+      <section class="window">
+        <div class="titlebar"><span>Outbound Phone Number Control Panel</span></div>
+        <div class="window-body">
+          <div class="table-grid">
+            <div>
+              <label class="label" for="phone-input">Verified test phone number</label>
+              <input class="input" id="phone-input" placeholder="+15551234567" inputmode="tel">
+            </div>
+            <div>
+              <label class="label">Current runtime target</label>
+              <div class="counter" id="phone-counter">PHONE: NOT SET</div>
+            </div>
+            <div>
+              <label class="label">Safety lock</label>
+              <div class="counter" id="outbound-counter">OUTBOUND: CHECKING</div>
+            </div>
+          </div>
+          <div class="button-row">
+            <button class="btn btn-primary" id="save-phone">Set Phone For This Run</button>
+            <button class="btn" id="refresh-config">Refresh Config</button>
+          </div>
+          <div class="output" id="phone-output">Set your own verified Twilio test phone here. It is stored only in server memory and never committed.</div>
+        </div>
+      </section>
+
+      <hr class="groove">
+
       <section class="app-grid">
         <div class="window">
           <div class="titlebar"><span>Phase 1 Required Lab - CSV Chatbot</span></div>
@@ -115,6 +142,26 @@
             <audio id="voice-audio" controls></audio>
             <div class="output" id="voice-output">Voice route output appears here.</div>
           </div>
+        </div>
+      </section>
+
+      <hr class="groove">
+
+      <section class="window demon-window">
+        <div class="titlebar"><span>FULL CRASHOUT DEMON MODE</span></div>
+        <div class="window-body">
+          <div class="construction">
+            <div class="construction-inner">
+              MAX CHAOS, HARD LIMITS: calls only the configured verified test phone. If the call ends before the threshold, the server schedules a capped fake-comedy SMS burst. No real money, no loops.
+            </div>
+          </div>
+          <label class="label" for="demon-prompt">Demon mode prompt</label>
+          <textarea class="textarea" id="demon-prompt">call me, ask for fake spare change, complain about pigeon tax, then say nonsense</textarea>
+          <div class="button-row">
+            <button class="btn btn-danger" id="start-demon">START FULL CRASHOUT DEMON MODE</button>
+            <button class="btn" id="preview-demon">Preview Call Line Only</button>
+          </div>
+          <div class="output" id="demon-output">Requires Twilio credentials, PUBLIC_BASE_URL, a verified test phone, and ENABLE_OUTBOUND=true. Preview works without Twilio.</div>
         </div>
       </section>
 

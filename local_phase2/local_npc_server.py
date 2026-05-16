@@ -1,13 +1,15 @@
 import json
 import os
+import re
+import time
 import urllib.parse
 import urllib.request
 from base64 import b64encode
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi import BackgroundTasks, FastAPI, Request
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 try:
@@ -37,11 +39,16 @@ ENABLE_HANGUP_FOLLOWUP = os.environ.get("ENABLE_HANGUP_FOLLOWUP", "true").lower(
 HANGUP_THRESHOLD_SECONDS = int(os.environ.get("HANGUP_THRESHOLD_SECONDS", "8"))
 MAX_FOLLOWUP_SMS_PER_CALL = int(os.environ.get("MAX_FOLLOWUP_SMS_PER_CALL", "1"))
 FOLLOWUP_COOLDOWN_SECONDS = int(os.environ.get("FOLLOWUP_COOLDOWN_SECONDS", "300"))
+DEMON_FOLLOWUP_SMS_COUNT = min(
+    max(int(os.environ.get("DEMON_FOLLOWUP_SMS_COUNT", "3")), 1),
+    3,
+)
 
 TWILIO_ACCOUNT_SID = os.environ.get("TWILIO_ACCOUNT_SID", "")
 TWILIO_AUTH_TOKEN = os.environ.get("TWILIO_AUTH_TOKEN", "")
 TWILIO_FROM_NUMBER = os.environ.get("TWILIO_FROM_NUMBER", "")
 TEST_PHONE_NUMBER = os.environ.get("TEST_PHONE_NUMBER", "")
+RUNTIME_TEST_PHONE_NUMBER = TEST_PHONE_NUMBER
 
 AUDIO_OUTPUT_PATH = os.environ.get("AUDIO_OUTPUT_PATH", "static/audio/latest_npc_line.wav")
 FALLBACK_SAY = "The pigeon council is unavailable. Please try again after emotional rent inspection."
@@ -70,9 +77,46 @@ def health():
         "outbound_enabled": ENABLE_OUTBOUND,
         "hangup_followup_enabled": ENABLE_HANGUP_FOLLOWUP,
         "twilio_configured": twilio_is_configured(),
+        "test_phone_configured": bool(get_test_phone()),
+        "test_phone_display": display_phone(get_test_phone()),
+        "demon_followup_sms_count": DEMON_FOLLOWUP_SMS_COUNT,
         "supertonic_available": supertonic_tts.has_supertonic_available(),
         "csv_key": os.environ.get("CSV_KEY", "downtown_npc_dialogue.csv"),
         "public_base_url_configured": bool(PUBLIC_BASE_URL),
+    }
+
+
+@app.get("/api/config")
+def get_config():
+    return {
+        "ok": True,
+        "outbound_enabled": ENABLE_OUTBOUND,
+        "twilio_configured": twilio_is_configured(),
+        "test_phone_number": get_test_phone(),
+        "test_phone_display": display_phone(get_test_phone()),
+        "public_base_url_configured": bool(PUBLIC_BASE_URL),
+        "demon_followup_sms_count": DEMON_FOLLOWUP_SMS_COUNT,
+    }
+
+
+@app.post("/api/config/phone")
+async def set_phone_number(request: Request):
+    global RUNTIME_TEST_PHONE_NUMBER
+
+    payload = await request.json()
+    phone_number = normalize_phone(str(payload.get("phone_number", "")))
+    if not is_valid_e164(phone_number):
+        return {
+            "ok": False,
+            "error": "Phone number must use E.164 format, for example +15551234567.",
+        }
+
+    RUNTIME_TEST_PHONE_NUMBER = phone_number
+    return {
+        "ok": True,
+        "test_phone_number": RUNTIME_TEST_PHONE_NUMBER,
+        "test_phone_display": display_phone(RUNTIME_TEST_PHONE_NUMBER),
+        "note": "Stored in memory for this server run only. It is not written to git.",
     }
 
 
@@ -167,25 +211,19 @@ async def call(request: Request):
 @app.post("/send-crashout")
 def send_crashout():
     if not ENABLE_OUTBOUND:
-        return JSONResponse(
-            {
-                "ok": False,
-                "error": "ENABLE_OUTBOUND is false. Turn it on only during a controlled demo.",
-            },
-            status_code=403,
-        )
+        return {
+            "ok": False,
+            "error": "ENABLE_OUTBOUND is false. Turn it on only during a controlled demo.",
+        }
     if not STATE.can_send_outbound(MAX_OUTBOUND_PER_RUN):
-        return JSONResponse(
-            {"ok": False, "error": "Outbound limit reached for this server run."},
-            status_code=429,
-        )
+        return {"ok": False, "error": "Outbound limit reached for this server run."}
 
     message = grok_client.generate_sms_line("send one crashout SMS")
     twilio_api_request(
         "Messages.json",
         {
             "From": TWILIO_FROM_NUMBER,
-            "To": TEST_PHONE_NUMBER,
+            "To": get_test_phone(),
             "Body": message,
         },
     )
@@ -196,23 +234,14 @@ def send_crashout():
 @app.post("/call-crashout")
 def call_crashout():
     if not ENABLE_OUTBOUND:
-        return JSONResponse(
-            {
-                "ok": False,
-                "error": "ENABLE_OUTBOUND is false. Turn it on only during a controlled demo.",
-            },
-            status_code=403,
-        )
+        return {
+            "ok": False,
+            "error": "ENABLE_OUTBOUND is false. Turn it on only during a controlled demo.",
+        }
     if not PUBLIC_BASE_URL:
-        return JSONResponse(
-            {"ok": False, "error": "PUBLIC_BASE_URL is required for Twilio call audio."},
-            status_code=400,
-        )
+        return {"ok": False, "error": "PUBLIC_BASE_URL is required for Twilio call audio."}
     if not STATE.can_send_outbound(MAX_OUTBOUND_PER_RUN):
-        return JSONResponse(
-            {"ok": False, "error": "Outbound limit reached for this server run."},
-            status_code=429,
-        )
+        return {"ok": False, "error": "Outbound limit reached for this server run."}
 
     message = grok_client.generate_call_line("make an outbound crashout call")
     tts_result = supertonic_tts.synthesize_to_wav(message, AUDIO_OUTPUT_PATH)
@@ -222,7 +251,7 @@ def call_crashout():
         "Calls.json",
         {
             "From": TWILIO_FROM_NUMBER,
-            "To": TEST_PHONE_NUMBER,
+            "To": get_test_phone(),
             "Twiml": twiml,
             "StatusCallback": callback_url,
             "StatusCallbackEvent": "completed",
@@ -241,13 +270,77 @@ def call_crashout():
     }
 
 
+@app.post("/api/full-crashout-demon/start")
+async def full_crashout_demon_start(request: Request):
+    global RUNTIME_TEST_PHONE_NUMBER
+
+    payload = await request.json()
+    phone_number = normalize_phone(str(payload.get("phone_number", "")))
+    prompt = str(payload.get("prompt", "ask for fake spare change and say nonsense"))
+
+    if phone_number:
+        if not is_valid_e164(phone_number):
+            return {
+                "ok": False,
+                "error": "Phone number must use E.164 format, for example +15551234567.",
+            }
+        RUNTIME_TEST_PHONE_NUMBER = phone_number
+
+    if not ENABLE_OUTBOUND:
+        return {
+            "ok": False,
+            "error": "ENABLE_OUTBOUND is false. Demon mode is armed only when outbound is explicitly enabled.",
+            "would_call": display_phone(get_test_phone()),
+        }
+    if not PUBLIC_BASE_URL:
+        return {"ok": False, "error": "PUBLIC_BASE_URL is required for Twilio call audio and callbacks."}
+    if not twilio_is_configured():
+        return {"ok": False, "error": "Twilio credentials, from number, and test phone number are required."}
+    if not STATE.can_send_outbound(MAX_OUTBOUND_PER_RUN):
+        return {"ok": False, "error": "Outbound limit reached for this server run."}
+
+    message = grok_client.generate_demon_call_line(prompt)
+    tts_result = supertonic_tts.synthesize_to_wav(message, AUDIO_OUTPUT_PATH)
+    twiml = twiml_play_or_say(tts_result, message)
+    callback_url = f"{PUBLIC_BASE_URL}/call-status"
+    response = twilio_api_request(
+        "Calls.json",
+        {
+            "From": TWILIO_FROM_NUMBER,
+            "To": get_test_phone(),
+            "Twiml": twiml,
+            "StatusCallback": callback_url,
+            "StatusCallbackEvent": "completed",
+            "StatusCallbackMethod": "POST",
+        },
+    )
+    data = json.loads(response)
+    call_sid = data.get("sid", "")
+    STATE.remember_call(call_sid, mode="demon")
+    STATE.mark_outbound_sent()
+    return {
+        "ok": True,
+        "mode": "FULL CRASHOUT DEMON MODE",
+        "call_sid": call_sid,
+        "to": display_phone(get_test_phone()),
+        "message": message,
+        "hangup_followup": {
+            "enabled": ENABLE_HANGUP_FOLLOWUP,
+            "threshold_seconds": HANGUP_THRESHOLD_SECONDS,
+            "max_sms_if_short_call": DEMON_FOLLOWUP_SMS_COUNT,
+        },
+        "tts": tts_result,
+    }
+
+
 @app.post("/call-status")
-async def call_status(request: Request):
+async def call_status(request: Request, background_tasks: BackgroundTasks):
     form = await parse_twilio_form(request)
     call_sid = form.get("CallSid", "")
     call_status_value = form.get("CallStatus", "")
     duration = safe_int(form.get("CallDuration", "0"))
 
+    call_mode = STATE.call_mode(call_sid)
     should_follow_up = (
         ENABLE_HANGUP_FOLLOWUP
         and ENABLE_OUTBOUND
@@ -265,26 +358,19 @@ async def call_status(request: Request):
             "call_sid": call_sid,
             "call_status": call_status_value,
             "duration": duration,
+            "mode": call_mode,
         }
 
-    message = grok_client.generate_followup_line(
-        f"Call {call_sid} ended after {duration} seconds."
-    )
-    twilio_api_request(
-        "Messages.json",
-        {
-            "From": TWILIO_FROM_NUMBER,
-            "To": TEST_PHONE_NUMBER,
-            "Body": message,
-        },
-    )
     STATE.mark_followed_up(call_sid)
+    followup_count = DEMON_FOLLOWUP_SMS_COUNT if call_mode == "demon" else 1
+    background_tasks.add_task(send_followup_burst, call_sid, duration, followup_count)
     return {
         "ok": True,
         "followup_sent": True,
         "call_sid": call_sid,
         "duration": duration,
-        "message": message,
+        "mode": call_mode,
+        "scheduled_sms_count": followup_count,
     }
 
 
@@ -329,8 +415,54 @@ def twiml_play_or_say(tts_result, fallback_text):
 
 
 def twilio_is_configured():
-    required = [TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER, TEST_PHONE_NUMBER]
+    required = [TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER, get_test_phone()]
     return all(required)
+
+
+def send_followup_burst(call_sid, duration, count):
+    sent_messages = []
+    for index in range(count):
+        context = (
+            f"Call {call_sid} ended after {duration} seconds. "
+            f"Follow-up {index + 1} of {count}. Use fake spare change nonsense."
+        )
+        message = grok_client.generate_followup_line(context)
+        try:
+            twilio_api_request(
+                "Messages.json",
+                {
+                    "From": TWILIO_FROM_NUMBER,
+                    "To": get_test_phone(),
+                    "Body": message,
+                },
+            )
+            sent_messages.append(message)
+        except Exception as error:
+            print(f"Follow-up SMS failed for {call_sid}: {error}")
+            break
+        if index < count - 1:
+            time.sleep(1)
+    return sent_messages
+
+
+def get_test_phone():
+    return RUNTIME_TEST_PHONE_NUMBER
+
+
+def normalize_phone(phone_number):
+    return "".join(str(phone_number).strip().split())
+
+
+def is_valid_e164(phone_number):
+    return bool(re.fullmatch(r"\+[1-9]\d{7,14}", phone_number or ""))
+
+
+def display_phone(phone_number):
+    if not phone_number:
+        return "not set"
+    if len(phone_number) <= 5:
+        return phone_number
+    return f"{phone_number[:2]}***{phone_number[-4:]}"
 
 
 def xml_response(content):

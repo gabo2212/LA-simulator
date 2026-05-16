@@ -73,3 +73,14 @@ curl -X POST http://127.0.0.1:8000/sms -d "Body=start crashout"
 | Stay on call longer than 8 seconds | No follow-up SMS |
 | Try same call twice | No duplicate SMS |
 | `ENABLE_OUTBOUND=false` | No outbound call/SMS |
+
+## FULL CRASHOUT DEMON MODE Tests
+
+| Test | Expected |
+| --- | --- |
+| Set phone number as `123` | API rejects it because it is not E.164 |
+| Set phone number as `+15551234567` | Runtime phone config is accepted |
+| Start demon mode with `ENABLE_OUTBOUND=false` | API refuses and sends no call/SMS |
+| Start demon mode with Twilio configured and outbound enabled | One call is placed to the verified test phone |
+| Hang up before threshold | Capped follow-up SMS burst is scheduled |
+| Repeat same call callback | No duplicate follow-up burst |

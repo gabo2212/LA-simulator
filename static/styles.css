@@ -358,6 +358,14 @@ a:focus-visible {
   );
 }
 
+.demon-window {
+  border-color: #ff5555 #800000 #800000 #ff5555;
+}
+
+.demon-window .titlebar {
+  background: linear-gradient(to right, #800000, #ff0000);
+}
+
 .construction-inner {
   padding: 10px;
   border: 2px solid #000000;

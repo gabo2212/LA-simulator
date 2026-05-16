@@ -6,6 +6,7 @@ from dataclasses import dataclass
 class CallRecord:
     call_sid: str
     created_at: float
+    mode: str = "standard"
     followed_up: bool = False
 
 
@@ -15,9 +16,13 @@ class CallState:
         self.last_followup_at = 0.0
         self.outbound_count = 0
 
-    def remember_call(self, call_sid):
+    def remember_call(self, call_sid, mode="standard"):
         if call_sid:
-            self.calls[call_sid] = CallRecord(call_sid=call_sid, created_at=time.time())
+            self.calls[call_sid] = CallRecord(
+                call_sid=call_sid,
+                created_at=time.time(),
+                mode=mode,
+            )
 
     def can_send_outbound(self, max_outbound):
         return self.outbound_count < max_outbound
@@ -43,3 +48,7 @@ class CallState:
         )
         record.followed_up = True
         self.last_followup_at = time.time()
+
+    def call_mode(self, call_sid):
+        record = self.calls.get(call_sid)
+        return record.mode if record else "standard"
