@@ -9,11 +9,15 @@ This optional phase is named **AI-Generated Outbound NPC Mode** in school-facing
 | `/health` | GET | Confirms local server status |
 | `/sms` | POST | Receives Twilio SMS webhook and returns Grok-generated SMS TwiML |
 | `/call` | POST | Returns TwiML for an incoming/active call |
+| `/voice/start` | POST/GET | Plays opening line, then starts speech gathering |
+| `/voice/turn` | POST/GET | Receives speech transcript, generates Grok reply, plays TTS, gathers again |
+| `/voice/timeout` | POST/GET | Handles silence once, then ends |
+| `/voice/end` | POST/GET | Ends the conversational voice call |
 | `/send-crashout` | POST | Sends one outbound SMS to the verified test phone |
 | `/call-crashout` | POST | Starts one outbound call to the verified test phone |
 | `/api/config/phone` | POST | Sets the verified test phone number for the current server run |
 | `/api/full-crashout-demon/start` | POST | Starts the capped FULL CRASHOUT DEMON MODE call flow |
-| `/call-status` | POST | Receives Twilio status callback and may send a capped follow-up SMS burst |
+| `/call-status` | POST | Receives Twilio status callback and may send one follow-up SMS |
 | `/static/audio/latest_npc_line.wav` | GET | Serves generated Supertonic WAV audio |
 
 ## Environment
@@ -66,7 +70,7 @@ static/audio/latest_npc_line.wav
 
 ## Hang-Up Follow-Up
 
-Twilio sends `/call-status` after the outbound call completes. The standard mode sends one follow-up SMS, while FULL CRASHOUT DEMON MODE can send a capped burst. Follow-up only happens when all conditions are true:
+Twilio sends `/call-status` after the outbound call completes. The server can send one follow-up SMS per call. Follow-up only happens when all conditions are true:
 
 ```text
 CallStatus == completed
@@ -83,10 +87,29 @@ ENABLE_HANGUP_FOLLOWUP=true
 HANGUP_THRESHOLD_SECONDS=8
 MAX_FOLLOWUP_SMS_PER_CALL=1
 FOLLOWUP_COOLDOWN_SECONDS=300
-DEMON_FOLLOWUP_SMS_COUNT=3
 ```
 
-`DEMON_FOLLOWUP_SMS_COUNT` is capped at 3 by the server. It is not an infinite loop.
+Follow-up is one SMS per call. It is not a loop.
+
+## Conversational Voice NPC Mode
+
+Phase 2C uses a turn-based voice loop:
+
+```text
+Twilio outbound call
+  -> /voice/start
+  -> Play Supertonic opening audio
+  -> Twilio <Gather input="speech">
+  -> /voice/turn receives SpeechResult
+  -> Grok generates one short reply using recent call history
+  -> Supertonic creates WAV
+  -> Twilio <Play> reply
+  -> <Gather> listens again
+```
+
+This is not real-time audio streaming. The caller speaks, pauses, the server processes, and the NPC answers.
+
+Conversation memory is stored per `CallSid` and trimmed to the last 10 turns. The character is documented as a **fictional raspy Downtown NPC comedy character**. Do not describe it as a homeless-person voice in submitted materials.
 
 ## Phone Number Box
 
@@ -107,14 +130,14 @@ The UI includes a section named **FULL CRASHOUT DEMON MODE**. When outbound is e
 3. Generates a local WAV through Supertonic or the fallback WAV writer.
 4. Places one Twilio call to the verified test phone.
 5. Marks the call as `demon` mode.
-6. If `/call-status` reports a completed call shorter than the threshold, schedules a capped fake-comedy SMS burst.
+6. If `/call-status` reports a completed call shorter than the threshold, sends one fake-comedy follow-up SMS.
 
 Safety rules:
 
 ```text
 ENABLE_OUTBOUND must be true.
 Only the configured verified test phone is used.
-The SMS burst is capped at 3.
+Only one follow-up SMS can be sent per call.
 Each call can trigger follow-up only once.
 The server never loops or schedules repeated calls.
 ```
@@ -149,6 +172,21 @@ Outbound call:
 
 ```bash
 curl -X POST http://127.0.0.1:8000/call-crashout
+```
+
+Voice start TwiML:
+
+```bash
+curl -X POST http://127.0.0.1:8000/voice/start -d "CallSid=CA_TEST"
+```
+
+Voice turn TwiML:
+
+```bash
+curl -X POST http://127.0.0.1:8000/voice/turn \
+  -d "CallSid=CA_TEST" \
+  -d "SpeechResult=yo why are you calling me" \
+  -d "Confidence=0.92"
 ```
 
 Manual status callback simulation:

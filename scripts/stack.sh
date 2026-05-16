@@ -75,7 +75,11 @@ start_stack() {
 
   echo "Starting Downtown NPC stack at $URL"
   cd "$ROOT_DIR"
-  nohup "$UVICORN_BIN" "$APP_MODULE" --host "$HOST" --port "$PORT" > "$LOG_FILE" 2>&1 &
+  if command -v setsid >/dev/null 2>&1; then
+    setsid "$UVICORN_BIN" "$APP_MODULE" --host "$HOST" --port "$PORT" > "$LOG_FILE" 2>&1 &
+  else
+    nohup "$UVICORN_BIN" "$APP_MODULE" --host "$HOST" --port "$PORT" > "$LOG_FILE" 2>&1 &
+  fi
   local pid=$!
   echo "$pid" > "$PID_FILE"
 

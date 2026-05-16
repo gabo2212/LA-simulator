@@ -39,10 +39,7 @@ ENABLE_HANGUP_FOLLOWUP = os.environ.get("ENABLE_HANGUP_FOLLOWUP", "true").lower(
 HANGUP_THRESHOLD_SECONDS = int(os.environ.get("HANGUP_THRESHOLD_SECONDS", "8"))
 MAX_FOLLOWUP_SMS_PER_CALL = int(os.environ.get("MAX_FOLLOWUP_SMS_PER_CALL", "1"))
 FOLLOWUP_COOLDOWN_SECONDS = int(os.environ.get("FOLLOWUP_COOLDOWN_SECONDS", "300"))
-DEMON_FOLLOWUP_SMS_COUNT = min(
-    max(int(os.environ.get("DEMON_FOLLOWUP_SMS_COUNT", "3")), 1),
-    3,
-)
+FOLLOWUP_SMS_PER_CALL = 1
 
 TWILIO_ACCOUNT_SID = os.environ.get("TWILIO_ACCOUNT_SID", "")
 TWILIO_AUTH_TOKEN = os.environ.get("TWILIO_AUTH_TOKEN", "")
@@ -79,7 +76,7 @@ def health():
         "twilio_configured": twilio_is_configured(),
         "test_phone_configured": bool(get_test_phone()),
         "test_phone_display": display_phone(get_test_phone()),
-        "demon_followup_sms_count": DEMON_FOLLOWUP_SMS_COUNT,
+        "followup_sms_per_call": FOLLOWUP_SMS_PER_CALL,
         "supertonic_available": supertonic_tts.has_supertonic_available(),
         "csv_key": os.environ.get("CSV_KEY", "downtown_npc_dialogue.csv"),
         "public_base_url_configured": bool(PUBLIC_BASE_URL),
@@ -95,7 +92,7 @@ def get_config():
         "test_phone_number": get_test_phone(),
         "test_phone_display": display_phone(get_test_phone()),
         "public_base_url_configured": bool(PUBLIC_BASE_URL),
-        "demon_followup_sms_count": DEMON_FOLLOWUP_SMS_COUNT,
+        "followup_sms_per_call": FOLLOWUP_SMS_PER_CALL,
     }
 
 
@@ -239,20 +236,18 @@ def call_crashout():
             "error": "ENABLE_OUTBOUND is false. Turn it on only during a controlled demo.",
         }
     if not PUBLIC_BASE_URL:
-        return {"ok": False, "error": "PUBLIC_BASE_URL is required for Twilio call audio."}
+        return {"ok": False, "error": "PUBLIC_BASE_URL is required for Twilio voice webhooks."}
     if not STATE.can_send_outbound(MAX_OUTBOUND_PER_RUN):
         return {"ok": False, "error": "Outbound limit reached for this server run."}
 
-    message = grok_client.generate_call_line("make an outbound crashout call")
-    tts_result = supertonic_tts.synthesize_to_wav(message, AUDIO_OUTPUT_PATH)
-    twiml = twiml_play_or_say(tts_result, message)
     callback_url = f"{PUBLIC_BASE_URL}/call-status"
     response = twilio_api_request(
         "Calls.json",
         {
             "From": TWILIO_FROM_NUMBER,
             "To": get_test_phone(),
-            "Twiml": twiml,
+            "Url": f"{PUBLIC_BASE_URL}/voice/start",
+            "Method": "POST",
             "StatusCallback": callback_url,
             "StatusCallbackEvent": "completed",
             "StatusCallbackMethod": "POST",
@@ -260,13 +255,13 @@ def call_crashout():
     )
     data = json.loads(response)
     call_sid = data.get("sid", "")
-    STATE.remember_call(call_sid)
+    STATE.remember_call(call_sid, mode="voice")
     STATE.mark_outbound_sent()
     return {
         "ok": True,
         "call_sid": call_sid,
-        "message": message,
-        "tts": tts_result,
+        "mode": "Conversational Voice NPC Mode",
+        "voice_start_url": f"{PUBLIC_BASE_URL}/voice/start",
     }
 
 
@@ -299,16 +294,15 @@ async def full_crashout_demon_start(request: Request):
     if not STATE.can_send_outbound(MAX_OUTBOUND_PER_RUN):
         return {"ok": False, "error": "Outbound limit reached for this server run."}
 
-    message = grok_client.generate_demon_call_line(prompt)
-    tts_result = supertonic_tts.synthesize_to_wav(message, AUDIO_OUTPUT_PATH)
-    twiml = twiml_play_or_say(tts_result, message)
     callback_url = f"{PUBLIC_BASE_URL}/call-status"
+    voice_start_url = f"{PUBLIC_BASE_URL}/voice/start?mode=demon&prompt={urllib.parse.quote(prompt)}"
     response = twilio_api_request(
         "Calls.json",
         {
             "From": TWILIO_FROM_NUMBER,
             "To": get_test_phone(),
-            "Twiml": twiml,
+            "Url": voice_start_url,
+            "Method": "POST",
             "StatusCallback": callback_url,
             "StatusCallbackEvent": "completed",
             "StatusCallbackMethod": "POST",
@@ -323,14 +317,113 @@ async def full_crashout_demon_start(request: Request):
         "mode": "FULL CRASHOUT DEMON MODE",
         "call_sid": call_sid,
         "to": display_phone(get_test_phone()),
-        "message": message,
+        "voice_start_url": voice_start_url,
         "hangup_followup": {
             "enabled": ENABLE_HANGUP_FOLLOWUP,
             "threshold_seconds": HANGUP_THRESHOLD_SECONDS,
-            "max_sms_if_short_call": DEMON_FOLLOWUP_SMS_COUNT,
+            "max_sms_if_short_call": FOLLOWUP_SMS_PER_CALL,
         },
-        "tts": tts_result,
     }
+
+
+@app.api_route("/voice/start", methods=["GET", "POST"])
+async def voice_start(request: Request):
+    params = await parse_twilio_params(request)
+    call_sid = params.get("CallSid") or "CA_LOCAL_PREVIEW"
+    requested_mode = params.get("mode") or STATE.call_mode(call_sid)
+    prompt = params.get("prompt", "open the conversational voice call")
+
+    STATE.remember_call(call_sid, mode="demon" if requested_mode == "demon" else "voice")
+    if requested_mode == "demon":
+        opening_line = grok_client.generate_demon_call_line(prompt)
+    else:
+        opening_line = grok_client.generate_voice_opening_line(prompt)
+
+    STATE.add_history(call_sid, "assistant", opening_line)
+    audio_path = voice_audio_path(call_sid, "opening")
+    tts_result = supertonic_tts.synthesize_to_wav(opening_line, audio_path)
+    return xml_response(
+        twiml_play_then_gather(
+            request=request,
+            audio_path=audio_path,
+            fallback_text=opening_line,
+            prompt_text="Say something after the beep.",
+            tts_result=tts_result,
+        )
+    )
+
+
+@app.api_route("/voice/turn", methods=["GET", "POST"])
+async def voice_turn(request: Request):
+    params = await parse_twilio_params(request)
+    call_sid = params.get("CallSid") or "CA_LOCAL_PREVIEW"
+    speech_result = params.get("SpeechResult", "").strip()
+    confidence = params.get("Confidence", "")
+
+    if not speech_result:
+        return await voice_timeout(request)
+
+    STATE.remember_call(call_sid, mode=STATE.call_mode(call_sid) if STATE.call_mode(call_sid) != "standard" else "voice")
+    STATE.add_history(call_sid, "user", speech_result)
+    history = STATE.get_history(call_sid)
+    reply = grok_client.generate_voice_turn_line(speech_result, history)
+    STATE.add_history(call_sid, "assistant", reply)
+
+    turn_number = max(len(STATE.get_history(call_sid)), 1)
+    audio_path = voice_audio_path(call_sid, f"turn_{turn_number}")
+    tts_result = supertonic_tts.synthesize_to_wav(reply, audio_path)
+    return xml_response(
+        twiml_play_then_gather(
+            request=request,
+            audio_path=audio_path,
+            fallback_text=reply,
+            prompt_text="Go on.",
+            tts_result=tts_result,
+            extra_comment=f"confidence={confidence}",
+        )
+    )
+
+
+@app.api_route("/voice/timeout", methods=["GET", "POST"])
+async def voice_timeout(request: Request):
+    params = await parse_twilio_params(request)
+    call_sid = params.get("CallSid") or "CA_LOCAL_PREVIEW"
+    timeout_count = STATE.mark_timeout(call_sid)
+
+    if timeout_count > 1:
+        return await voice_end(request)
+
+    line = grok_client.generate_voice_turn_line(
+        "The caller was silent. Sound confused and ask them to speak.",
+        STATE.get_history(call_sid),
+    )
+    STATE.add_history(call_sid, "assistant", line)
+    audio_path = voice_audio_path(call_sid, "timeout")
+    tts_result = supertonic_tts.synthesize_to_wav(line, audio_path)
+    return xml_response(
+        twiml_play_then_gather(
+            request=request,
+            audio_path=audio_path,
+            fallback_text=line,
+            prompt_text="Say literally anything.",
+            tts_result=tts_result,
+        )
+    )
+
+
+@app.api_route("/voice/end", methods=["GET", "POST"])
+async def voice_end(request: Request):
+    params = await parse_twilio_params(request)
+    call_sid = params.get("CallSid") or "CA_LOCAL_PREVIEW"
+    line = grok_client.generate_voice_turn_line(
+        "End the call politely but still chaotic.",
+        STATE.get_history(call_sid),
+    )
+    STATE.add_history(call_sid, "assistant", line)
+    spoken = safety.clean_dialogue(line, allow_voice_tags=False) or "The pigeon council has adjourned. Goodbye."
+    return xml_response(
+        f'<?xml version="1.0" encoding="UTF-8"?><Response><Say>{escape(spoken)}</Say><Hangup /></Response>'
+    )
 
 
 @app.post("/call-status")
@@ -362,7 +455,7 @@ async def call_status(request: Request, background_tasks: BackgroundTasks):
         }
 
     STATE.mark_followed_up(call_sid)
-    followup_count = DEMON_FOLLOWUP_SMS_COUNT if call_mode == "demon" else 1
+    followup_count = FOLLOWUP_SMS_PER_CALL
     background_tasks.add_task(send_followup_burst, call_sid, duration, followup_count)
     return {
         "ok": True,
@@ -378,6 +471,13 @@ async def parse_twilio_form(request: Request):
     raw_body = (await request.body()).decode("utf-8")
     parsed = urllib.parse.parse_qs(raw_body)
     return {key: values[0] for key, values in parsed.items() if values}
+
+
+async def parse_twilio_params(request: Request):
+    values = dict(request.query_params)
+    if request.method == "POST":
+        values.update(await parse_twilio_form(request))
+    return values
 
 
 def twilio_api_request(path, values):
@@ -414,6 +514,38 @@ def twiml_play_or_say(tts_result, fallback_text):
     return f'<?xml version="1.0" encoding="UTF-8"?><Response><Say>{escape(spoken)}</Say></Response>'
 
 
+def twiml_play_then_gather(
+    *,
+    request,
+    audio_path,
+    fallback_text,
+    prompt_text,
+    tts_result,
+    extra_comment="",
+):
+    action_url = absolute_url(request, "/voice/turn")
+    timeout_url = absolute_url(request, "/voice/timeout")
+    play_or_say = ""
+    if Path(audio_path).exists():
+        play_or_say = f"<Play>{escape(static_audio_url(request, audio_path))}</Play>"
+    else:
+        spoken = safety.clean_dialogue(fallback_text, allow_voice_tags=False) or FALLBACK_SAY
+        play_or_say = f"<Say>{escape(spoken)}</Say>"
+
+    comment = f"<!-- {escape(extra_comment)} -->" if extra_comment else ""
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        "<Response>"
+        f"{comment}"
+        f"{play_or_say}"
+        f'<Gather input="speech" action="{escape(action_url)}" method="POST" speechTimeout="auto" timeout="5">'
+        f"<Say>{escape(prompt_text)}</Say>"
+        "</Gather>"
+        f"<Redirect>{escape(timeout_url)}</Redirect>"
+        "</Response>"
+    )
+
+
 def twilio_is_configured():
     required = [TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER, get_test_phone()]
     return all(required)
@@ -443,6 +575,31 @@ def send_followup_burst(call_sid, duration, count):
         if index < count - 1:
             time.sleep(1)
     return sent_messages
+
+
+def voice_audio_path(call_sid, label):
+    safe_sid = safe_filename(call_sid)
+    safe_label = safe_filename(label)
+    if safe_label == "opening":
+        return "static/audio/opening_line.wav"
+    return f"static/audio/{safe_sid}_{safe_label}.wav"
+
+
+def safe_filename(value):
+    return re.sub(r"[^A-Za-z0-9_-]", "_", str(value or "call"))[:80]
+
+
+def absolute_url(request, path):
+    if PUBLIC_BASE_URL:
+        return f"{PUBLIC_BASE_URL}{path}"
+    return f"{str(request.base_url).rstrip('/')}{path}"
+
+
+def static_audio_url(request, audio_path):
+    path = Path(audio_path).as_posix()
+    if not path.startswith("/"):
+        path = f"/{path}"
+    return absolute_url(request, path)
 
 
 def get_test_phone():

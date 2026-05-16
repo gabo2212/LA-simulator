@@ -51,6 +51,39 @@ def generate_call_line(user_text="call crashout"):
     )
 
 
+def generate_voice_opening_line(user_text="start conversational voice call"):
+    return _generate(
+        system_prompt=safety.VOICE_OPENING_PROMPT,
+        user_text=safety.rewrite_trigger_for_safety(user_text),
+        fallback_pool=safety.FALLBACK_VOICE_LINES,
+        allow_voice_tags=True,
+    )
+
+
+def generate_voice_turn_line(speech_result, history=None):
+    safe_speech = safety.rewrite_trigger_for_safety(speech_result)
+    if not XAI_API_KEY:
+        return random.choice(safety.FALLBACK_VOICE_TURN_LINES)
+
+    messages = [{"role": "system", "content": safety.VOICE_TURN_PROMPT}]
+    for item in (history or [])[-10:]:
+        role = item.get("role")
+        content = safety.clean_dialogue(
+            item.get("content", ""),
+            allow_voice_tags=(role == "assistant"),
+            max_words=40,
+        )
+        if role in {"assistant", "user"} and content:
+            messages.append({"role": role, "content": content})
+    messages.append({"role": "user", "content": safe_speech or "I said nothing."})
+
+    return _generate_messages(
+        messages=messages,
+        fallback_pool=safety.FALLBACK_VOICE_TURN_LINES,
+        allow_voice_tags=True,
+    )
+
+
 def generate_demon_call_line(user_text="full crashout demon mode"):
     return _generate(
         system_prompt=safety.DEMON_CALL_PROMPT,
@@ -73,17 +106,21 @@ def _generate(system_prompt, user_text, fallback_pool, allow_voice_tags):
     if not XAI_API_KEY:
         return random.choice(fallback_pool)
 
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_text or "start crashout"},
+    ]
+    return _generate_messages(messages, fallback_pool, allow_voice_tags)
+
+
+def _generate_messages(messages, fallback_pool, allow_voice_tags):
     payload = {
         "model": GROK_MODEL,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_text or "start crashout"},
-        ],
+        "messages": messages,
         "temperature": GROK_TEMPERATURE,
         "top_p": GROK_TOP_P,
         "max_tokens": GROK_MAX_OUTPUT_TOKENS,
     }
-
     try:
         data = _request_json("POST", "/chat/completions", payload)
         text = data["choices"][0]["message"]["content"]

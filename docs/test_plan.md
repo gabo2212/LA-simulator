@@ -74,6 +74,17 @@ curl -X POST http://127.0.0.1:8000/sms -d "Body=start crashout"
 | Try same call twice | No duplicate SMS |
 | `ENABLE_OUTBOUND=false` | No outbound call/SMS |
 
+## Phase 2C - Conversational Voice NPC Tests
+
+| Test | Expected |
+| --- | --- |
+| `/voice/start` with fake `CallSid` | TwiML contains `<Play>`, `<Gather input="speech">`, and `/voice/turn` |
+| `/voice/turn` with fake `SpeechResult` | TwiML plays a generated WAV and gathers again |
+| Ask for real payment app in transcript | Grok safety rewrite avoids real money/payment request |
+| `/voice/timeout` once | Plays or says a confused line and gathers again |
+| `/voice/timeout` twice | Ends the call |
+| `/call-crashout` with `ENABLE_OUTBOUND=false` | Outbound call is blocked |
+
 ## FULL CRASHOUT DEMON MODE Tests
 
 | Test | Expected |
@@ -82,5 +93,5 @@ curl -X POST http://127.0.0.1:8000/sms -d "Body=start crashout"
 | Set phone number as `+15551234567` | Runtime phone config is accepted |
 | Start demon mode with `ENABLE_OUTBOUND=false` | API refuses and sends no call/SMS |
 | Start demon mode with Twilio configured and outbound enabled | One call is placed to the verified test phone |
-| Hang up before threshold | Capped follow-up SMS burst is scheduled |
-| Repeat same call callback | No duplicate follow-up burst |
+| Hang up before threshold | One follow-up SMS is scheduled |
+| Repeat same call callback | No duplicate follow-up SMS |

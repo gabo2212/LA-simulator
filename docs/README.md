@@ -22,7 +22,8 @@ Twilio SMS/call
 -> Grok API
 -> Supertonic local TTS
 -> Twilio SMS/call response
--> optional capped hang-up follow-up SMS burst
+-> optional one-time hang-up follow-up SMS
+-> optional turn-based conversational voice loop
 ```
 
 This phase is only for the improvements/bonus section. It must not replace the CSV/Lex/Lambda lab.
@@ -124,6 +125,7 @@ Outbound phone number control panel
 Grok SMS generator
 Supertonic voice tester
 FULL CRASHOUT DEMON MODE
+Conversational Voice NPC Mode
 Hang-up follow-up simulator
 ```
 

@@ -174,6 +174,46 @@ async function callOutbound() {
   }
 }
 
+async function postVoiceForm(path, form, outputSelector) {
+  setText(outputSelector, `Posting Twilio-style form to ${path}...`);
+  try {
+    const result = await api(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form,
+    });
+    setText(outputSelector, result);
+  } catch (error) {
+    setText(outputSelector, `ERROR:\n${error.message}`);
+  }
+}
+
+async function previewVoiceStart() {
+  const form = new URLSearchParams();
+  form.set("CallSid", $("#voice-call-sid").value);
+  await postVoiceForm("/voice/start", form, "#voice-loop-output");
+}
+
+async function previewVoiceTurn() {
+  const form = new URLSearchParams();
+  form.set("CallSid", $("#voice-call-sid").value);
+  form.set("SpeechResult", $("#voice-speech").value);
+  form.set("Confidence", $("#voice-confidence").value);
+  await postVoiceForm("/voice/turn", form, "#voice-loop-output");
+}
+
+async function previewVoiceTimeout() {
+  const form = new URLSearchParams();
+  form.set("CallSid", $("#voice-call-sid").value);
+  await postVoiceForm("/voice/timeout", form, "#voice-loop-output");
+}
+
+async function previewVoiceEnd() {
+  const form = new URLSearchParams();
+  form.set("CallSid", $("#voice-call-sid").value);
+  await postVoiceForm("/voice/end", form, "#voice-loop-output");
+}
+
 async function previewDemon() {
   $("#voice-input").value = $("#demon-prompt").value;
   await generateVoice();
@@ -229,6 +269,10 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#send-outbound").addEventListener("click", sendOutboundSms);
   $("#voice-generate").addEventListener("click", generateVoice);
   $("#call-outbound").addEventListener("click", callOutbound);
+  $("#voice-start-preview").addEventListener("click", previewVoiceStart);
+  $("#voice-turn-preview").addEventListener("click", previewVoiceTurn);
+  $("#voice-timeout-preview").addEventListener("click", previewVoiceTimeout);
+  $("#voice-end-preview").addEventListener("click", previewVoiceEnd);
   $("#preview-demon").addEventListener("click", previewDemon);
   $("#start-demon").addEventListener("click", startDemonMode);
   $("#simulate-hangup").addEventListener("click", simulateHangup);

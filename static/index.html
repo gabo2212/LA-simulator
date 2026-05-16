@@ -131,17 +131,47 @@
         </div>
 
         <div class="window">
-          <div class="titlebar"><span>Voice / Supertonic / Call</span></div>
+          <div class="titlebar"><span>Voice / Supertonic / Conversational Call</span></div>
           <div class="window-body">
             <label class="label" for="voice-input">Voice line prompt</label>
             <input class="input" id="voice-input" value="call about pigeon tax">
             <div class="button-row">
               <button class="btn btn-success" id="voice-generate">Generate WAV</button>
-              <button class="btn btn-danger" id="call-outbound">Start Real Twilio Call</button>
+              <button class="btn btn-danger" id="call-outbound">Start Real Conversational Call</button>
             </div>
             <audio id="voice-audio" controls></audio>
             <div class="output" id="voice-output">Voice route output appears here.</div>
           </div>
+        </div>
+      </section>
+
+      <hr class="groove">
+
+      <section class="window">
+        <div class="titlebar"><span>Phase 2C - Conversational Voice NPC Mode</span></div>
+        <div class="window-body">
+          <p class="subtitle">Turn-based speech loop: Twilio Gather -> transcript -> Grok -> Supertonic WAV -> Twilio Play -> Gather again.</p>
+          <div class="table-grid">
+            <div>
+              <label class="label" for="voice-call-sid">Fake Call SID</label>
+              <input class="input" id="voice-call-sid" value="CA_VOICE_UI">
+            </div>
+            <div>
+              <label class="label" for="voice-speech">Fake SpeechResult</label>
+              <input class="input" id="voice-speech" value="yo why are you calling me">
+            </div>
+            <div>
+              <label class="label" for="voice-confidence">Confidence</label>
+              <input class="input" id="voice-confidence" value="0.92">
+            </div>
+          </div>
+          <div class="button-row">
+            <button class="btn btn-primary" id="voice-start-preview">Preview /voice/start</button>
+            <button class="btn btn-success" id="voice-turn-preview">Fake /voice/turn</button>
+            <button class="btn" id="voice-timeout-preview">Fake /voice/timeout</button>
+            <button class="btn" id="voice-end-preview">Fake /voice/end</button>
+          </div>
+          <div class="output" id="voice-loop-output">Preview TwiML for the conversational voice loop here.</div>
         </div>
       </section>
 
@@ -152,7 +182,7 @@
         <div class="window-body">
           <div class="construction">
             <div class="construction-inner">
-              MAX CHAOS, HARD LIMITS: calls only the configured verified test phone. If the call ends before the threshold, the server schedules a capped fake-comedy SMS burst. No real money, no loops.
+              MAX CHAOS, HARD LIMITS: calls only the configured verified test phone. If the call ends before the threshold, the server sends one fake-comedy follow-up SMS. No real money, no loops.
             </div>
           </div>
           <label class="label" for="demon-prompt">Demon mode prompt</label>
